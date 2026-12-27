@@ -505,9 +505,15 @@ def normalize_to_xvid(
     qscale: int = 3,
     gop: int = 48,
     keep_audio: bool = True,
+    long_side: Optional[int] = None,
 ) -> None:
     """
     Convert arbitrary footage into a datamosh-friendly Xvid AVI.
+
+    ``width``/``height`` set exact dimensions. ``long_side`` is used when neither is
+    given: it sizes the longer edge, so portrait and landscape clips of one shape
+    share a frame size (which moshing across clips needs) and a phone clip is not
+    blown up to the landscape width. Scaled output always has square pixels.
     """
     if qscale < 1:
         raise ValueError("qscale must be >= 1")
@@ -521,6 +527,7 @@ def normalize_to_xvid(
 
     width = _even(width)
     height = _even(height)
+    long_side = _even(long_side)
 
     scale_filter: Optional[str] = None
     if width and height:
@@ -533,6 +540,16 @@ def normalize_to_xvid(
         scale_filter = f"scale={width}:-2:flags=lanczos"
     elif height:
         scale_filter = f"scale=-2:{height}:flags=lanczos"
+    elif long_side:
+        scale_filter = (
+            f"scale=w='if(gte(iw,ih),{long_side},-2)'"
+            f":h='if(gte(iw,ih),-2,{long_side})':flags=lanczos"
+        )
+    if scale_filter:
+        # Even-size rounding leaves an aspect ratio such as 5121:5120, which libxvid
+        # rejects with a warning on every frame. Make pixels square before scaling
+        # (a no-op unless the source is anamorphic) and mark them square after.
+        scale_filter = f"scale=iw*sar:ih:flags=lanczos,setsar=1,{scale_filter},setsar=1"
 
     cmd = [
         ffmpeg_bin,
@@ -815,8 +832,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         try:
             if need_normalize:
                 preset = NORMALIZE_PRESETS[args.normalize_preset]
-                norm_width = args.norm_width if args.norm_width is not None else preset["width"]
                 norm_height = args.norm_height
+                norm_width = args.norm_width
+                if norm_width is None and norm_height is not None:
+                    norm_width = preset["width"]
                 norm_qscale = args.norm_qscale if args.norm_qscale else preset["qscale"]
                 norm_gop = args.norm_gop if args.norm_gop else preset["gop"]
                 keep_audio = False if args.normalize_drop_audio else preset["keep_audio"]
@@ -830,6 +849,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     qscale=norm_qscale,
                     gop=norm_gop,
                     keep_audio=keep_audio,
+                    long_side=preset["width"],
                 )
             else:
                 ensure_xvid_avi(path, temp_path, ffmpeg_bin=args.ffmpeg_bin)

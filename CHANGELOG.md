@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- Preview has an Original / Moshed switch. Both views share the timeline, so switching stays on the same moment.
+
+### Changed
+- A new import shows the original picture. Changing a glitch setting switches to Moshed, and saved projects open in Moshed. Default settings and rendered output work as before.
+- Import presets now set the long side instead of the width: a 1080x1920 clip becomes 720x1280 (was 1280x2276). Landscape clips keep their size. Portrait clips in saved projects are re-imported at the new size.
+
+### Fixed
+- Imported clips no longer look glitched before any setting is touched (#8).
+- The timeline no longer sometimes shows only the first 5 seconds of a new clip.
+- Imports always have square pixels, which stops the "Invalid pixel aspect ratio" messages from ffmpeg (#8).
+
 ## [1.2.0] - 2026-06-13
 
 ### Added

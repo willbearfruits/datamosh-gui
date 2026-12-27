@@ -130,7 +130,7 @@ pyinstaller --noconfirm --clean --windowed --name Datamosh \
    - Duplicate count
    - Duplicate gap
    - Keep/drop specific keyframe indices
-9. Preview timeline output.
+9. Preview timeline output. New imports show `Original`; changing a glitch setting switches to `Moshed`.
 10. Render final AVI.
 
 ## Keyboard Shortcuts

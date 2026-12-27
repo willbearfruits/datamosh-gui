@@ -54,13 +54,16 @@ class NormalizeDialog(QDialog):
         self.preset_combo = QComboBox()
         for name in sorted(mosh.NORMALIZE_PRESETS.keys()):
             cfg = mosh.NORMALIZE_PRESETS[name]
-            self.preset_combo.addItem(f"{name.title()} ({cfg['width']}px, q{cfg['qscale']})", name)
+            self.preset_combo.addItem(f"{name.title()} ({cfg['width']}px long side, q{cfg['qscale']})", name)
         form.addRow("Preset:", self.preset_combo)
 
         self.width_spin = QSpinBox()
         self.width_spin.setRange(0, 7680)
         self.width_spin.setSpecialValueText("Preset")
         self.width_spin.setSingleStep(2)
+        self.width_spin.setToolTip(
+            "Exact width. Left at the preset's value, it sets the longer edge instead."
+        )
         form.addRow("Width:", self.width_spin)
 
         self.height_spin = QSpinBox()

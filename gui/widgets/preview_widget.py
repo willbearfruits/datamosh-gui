@@ -10,6 +10,7 @@ from typing import Optional
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from gui.models.project import Project
 from gui.workers.frame_extractor import FrameExtractor
 from gui.workers.mosh_worker import MoshWorker
+from gui.workers.original_extractor import OriginalExtractor
 
 
 class PreviewWidget(QWidget):
@@ -30,6 +32,10 @@ class PreviewWidget(QWidget):
 
     Timeline mode is the default so playback follows sequence cuts/reorders.
     Optional selected-clip mode is available for focused inspection.
+
+    A fresh import shows the original picture; the default settings already drop
+    keyframes, so showing the mosh straight away looks like a broken import. Editing
+    a glitch setting switches to the moshed view.
     """
 
     frame_changed = Signal(int)
@@ -41,6 +47,8 @@ class PreviewWidget(QWidget):
         self._current_frame: int = 0
         self._playing = False
         self._preview_all = True
+        self._show_original = True
+        self._pending_frame: Optional[int] = None  # position to restore after a view switch
         self._last_mosh_id: object = None  # tracks what we last moshed
         self._preview_max_frames: Optional[int] = None
 
@@ -115,6 +123,26 @@ class PreviewWidget(QWidget):
 
         controls.addSpacing(8)
 
+        self._btn_original = QPushButton("Original")
+        self._btn_original.setToolTip("Show the clips before moshing")
+        self._btn_moshed = QPushButton("Moshed")
+        self._btn_moshed.setToolTip("Show the result with the current settings")
+        self._view_group = QButtonGroup(self)
+        self._view_group.setExclusive(True)
+        for btn in (self._btn_original, self._btn_moshed):
+            btn.setCheckable(True)
+            btn.setStyleSheet(
+                "QPushButton:checked { background-color: #0096ff; color: white; }"
+            )
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Space stays play/pause
+            self._view_group.addButton(btn)
+            controls.addWidget(btn)
+        self._btn_original.setChecked(True)
+        self._btn_original.clicked.connect(self.show_original)
+        self._btn_moshed.clicked.connect(self.show_moshed)
+
+        controls.addSpacing(8)
+
         self._btn_mode = QToolButton()
         self._btn_mode.setAutoRaise(True)
         self._btn_mode.setIconSize(QSize(18, 18))
@@ -154,6 +182,23 @@ class PreviewWidget(QWidget):
         else:
             self._start_playback()
 
+    # -- Original / moshed view ---------------------------------------------
+
+    def show_original(self, _checked: bool = False) -> None:
+        self._set_view(original=True)
+
+    def show_moshed(self, _checked: bool = False) -> None:
+        self._set_view(original=False)
+
+    def _set_view(self, *, original: bool) -> None:
+        (self._btn_original if original else self._btn_moshed).setChecked(True)
+        if original == self._show_original:
+            return
+        self._show_original = original
+        if self._frames:
+            self._pending_frame = self._current_frame
+        self.schedule_update()
+
     # -- Mode toggle -------------------------------------------------------
 
     def _toggle_mode(self) -> None:
@@ -165,7 +210,7 @@ class PreviewWidget(QWidget):
     # -- Live mosh pipeline ------------------------------------------------
 
     def _do_live_mosh(self) -> None:
-        """Run rewrite_avi to a temp file, then extract frames."""
+        """Decode the current view: the originals, or a fresh mosh to a temp file."""
         if not self._project.has_timeline_items() and not self._project.has_clips():
             return
 
@@ -187,6 +232,7 @@ class PreviewWidget(QWidget):
 
         # Build an identity for this mosh to avoid redundant work
         mosh_id = (
+            self._show_original,
             self._preview_all,
             tuple(
                 (
@@ -215,6 +261,12 @@ class PreviewWidget(QWidget):
         gen = self._generation
         self._purge_preview_files(keep_gen=gen)
 
+        name = "timeline" if self._preview_all else clips[0].label()
+        if self._show_original:
+            self._display.setText(f"Loading {name}...")
+            self._start_extractor(gen, OriginalExtractor(clips, self, target_width=640))
+            return
+
         temp_out = self._temp_dir / f"preview_{gen}.avi"
         worker = MoshWorker(clips, temp_out, self)
         worker.finished_ok.connect(lambda path, g=gen: self._on_mosh_done(g, path))
@@ -225,21 +277,22 @@ class PreviewWidget(QWidget):
         self._preview_max_frames = self._estimate_preview_frame_count(clips)
         worker.start()
 
-        name = "timeline" if self._preview_all else clips[0].label()
         self._display.setText(f"Moshing {name}...")
 
     def _on_mosh_done(self, gen: int, path: str) -> None:
         if gen != self._generation:
             return  # superseded by a newer re-mosh
-        self._frames = []
-        self._current_frame = 0
-
         extractor = FrameExtractor(
             Path(path),
             self,
             max_frames=self._preview_max_frames,
             target_width=640,
         )
+        self._start_extractor(gen, extractor)
+
+    def _start_extractor(self, gen: int, extractor: FrameExtractor) -> None:
+        self._frames = []
+        self._current_frame = 0
         extractor.frame_ready.connect(lambda idx, img, g=gen: self._on_frame_decoded(g, idx, img))
         extractor.all_done.connect(lambda total, g=gen: self._on_extraction_done(g, total))
         extractor.error.connect(lambda msg, g=gen: self._on_mosh_error(g, msg))
@@ -252,7 +305,8 @@ class PreviewWidget(QWidget):
         if gen != self._generation:
             return
         self._frames.append(img)
-        if idx == 0:
+        if idx == (self._pending_frame or 0):
+            self._current_frame = idx
             self._show_image(img)
         self._update_scrub_range()
 
@@ -260,7 +314,11 @@ class PreviewWidget(QWidget):
         if gen != self._generation:
             return
         if self._frames:
-            self.show_frame(min(self._current_frame, len(self._frames) - 1))
+            target = self._current_frame
+            if self._pending_frame is not None and target < self._pending_frame:
+                target = self._pending_frame  # the new view is shorter: go to its end
+            self.show_frame(min(target, len(self._frames) - 1))
+        self._pending_frame = None
         self._update_scrub_range()
 
     def _on_mosh_error(self, gen: int, msg: str) -> None:
@@ -319,6 +377,9 @@ class PreviewWidget(QWidget):
         self._frames = []
         self._current_frame = 0
         self._last_mosh_id = None
+        self._pending_frame = None
+        self._show_original = True
+        self._btn_original.setChecked(True)
         self._scrubber.blockSignals(True)
         self._scrubber.setRange(0, 0)
         self._scrubber.setValue(0)

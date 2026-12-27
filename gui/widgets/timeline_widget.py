@@ -807,6 +807,7 @@ class TimelineWidget(QWidget):
     frame_changed = Signal(int)
     clip_clicked = Signal(int)
     inject_state_changed = Signal(bool)
+    mosh_edited = Signal()
 
     def __init__(self, project: Project, parent=None) -> None:
         super().__init__(parent)
@@ -1026,6 +1027,10 @@ class TimelineWidget(QWidget):
 
             full = self._frame_cache.get(key)
             if full is not None:
+                if item.out_frame <= 0:
+                    # Untrimmed: trust the analysis. clip.total_frames comes from another
+                    # worker and may not be in yet, leaving only the 5-second estimate.
+                    end = len(full)
                 end = min(end, len(full))
                 if end <= start:
                     end = min(len(full), start + 1)
@@ -1137,6 +1142,7 @@ class TimelineWidget(QWidget):
             return
         state = "ON" if val else "OFF"
         self._project.status_message.emit(f"Drop first I-frame: {state}")
+        self.mosh_edited.emit()
 
     def _delete_selected(self) -> None:
         idx = self._project.selected_timeline_index
