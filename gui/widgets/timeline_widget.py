@@ -1027,6 +1027,10 @@ class TimelineWidget(QWidget):
 
             full = self._frame_cache.get(key)
             if full is not None:
+                if item.out_frame <= 0:
+                    # Untrimmed: trust the analysis. clip.total_frames comes from another
+                    # worker and may not be in yet, leaving only the 5-second estimate.
+                    end = len(full)
                 end = min(end, len(full))
                 if end <= start:
                     end = min(len(full), start + 1)

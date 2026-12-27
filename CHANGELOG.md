@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 - Imported clips no longer look glitched before any setting is touched (#8).
+- The timeline no longer sometimes shows only the first 5 seconds of a new clip.
 - Imports always have square pixels, which stops the "Invalid pixel aspect ratio" messages from ffmpeg (#8).
 
 ## [1.2.0] - 2026-06-13
