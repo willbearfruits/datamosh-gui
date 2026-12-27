@@ -200,6 +200,8 @@ class MainWindow(QMainWindow):
         self.project.clips_changed.connect(self._set_timeline_menu_state)
         self.project.timeline_changed.connect(self._set_timeline_menu_state)
         self.timeline_widget.inject_state_changed.connect(self._set_timeline_menu_state)
+        self.settings_panel.mosh_edited.connect(self.preview_widget.show_moshed)
+        self.timeline_widget.mosh_edited.connect(self.preview_widget.show_moshed)
 
         # Timeline clip selection (clicking a clip region in the timeline)
         self.timeline_widget.clip_clicked.connect(self.project.select_clip)
@@ -322,6 +324,7 @@ class MainWindow(QMainWindow):
         try:
             self.clip_panel.cancel_ingest()
             self.preview_widget.reset()
+            self.preview_widget.show_moshed()  # saved work: show the glitch, not the source
             settings = data.get("import_settings") or self.clip_panel.current_import_settings()
             clips = self.project.install_loaded_state(data)
             for row in range(len(clips)):

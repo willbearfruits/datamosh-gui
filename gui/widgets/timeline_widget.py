@@ -807,6 +807,7 @@ class TimelineWidget(QWidget):
     frame_changed = Signal(int)
     clip_clicked = Signal(int)
     inject_state_changed = Signal(bool)
+    mosh_edited = Signal()
 
     def __init__(self, project: Project, parent=None) -> None:
         super().__init__(parent)
@@ -1137,6 +1138,7 @@ class TimelineWidget(QWidget):
             return
         state = "ON" if val else "OFF"
         self._project.status_message.emit(f"Drop first I-frame: {state}")
+        self.mosh_edited.emit()
 
     def _delete_selected(self) -> None:
         idx = self._project.selected_timeline_index

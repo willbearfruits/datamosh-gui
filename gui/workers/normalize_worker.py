@@ -47,8 +47,14 @@ class NormalizeWorker(QThread):
             self.progress.emit(self._row, 0)
 
             preset_cfg = mosh.NORMALIZE_PRESETS.get(self._preset, mosh.NORMALIZE_PRESETS["balanced"])
-            width = self._width if self._width else preset_cfg["width"]
             height = self._height
+            width = self._width
+            # The import dialog fills in the preset's own number, so that value means
+            # "use the preset" (its long side), not a width the user typed.
+            if not height and width == preset_cfg["width"]:
+                width = None
+            elif height and not width:
+                width = preset_cfg["width"]
             qscale = self._qscale if self._qscale else preset_cfg["qscale"]
             gop = self._gop if self._gop else preset_cfg["gop"]
             keep_audio = self._keep_audio
@@ -66,6 +72,7 @@ class NormalizeWorker(QThread):
                 qscale=qscale,
                 gop=gop,
                 keep_audio=keep_audio,
+                long_side=preset_cfg["width"],
             )
 
             self.progress.emit(self._row, 100)

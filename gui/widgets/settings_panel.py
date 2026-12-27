@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QGroupBox,
@@ -60,6 +60,8 @@ class _LabeledSlider(QWidget):
 
 class SettingsPanel(QWidget):
     """Per-clip parameter controls."""
+
+    mosh_edited = Signal()  # the user changed a glitch setting (not just a selection)
 
     def __init__(self, project: Project, parent=None) -> None:
         super().__init__(parent)
@@ -208,6 +210,7 @@ class SettingsPanel(QWidget):
         """Apply drop-first immediately so UI feedback matches toolbar action."""
         self._debounce.stop()
         self._apply_drop_first()
+        self.mosh_edited.emit()
 
     def _effective_settings(self, clip) -> dict:
         """Effective glitch values: the selected segment's override if set, else the
@@ -239,6 +242,7 @@ class SettingsPanel(QWidget):
         clip = self._project.clip_model.clip_at(self._current_row)
         if not clip:
             return
+        before = self._effective_settings(clip)
         self._project.begin_undo_step()
         keep_first = self._keep_first.value()
         dup_count = self._dup_count.value()
@@ -264,6 +268,8 @@ class SettingsPanel(QWidget):
             clip.drop_keys_spec = drop_keys
         self._apply_drop_first(record_undo=False, emit_notify=False)
         self._project.notify_clip_updated(self._current_row, record_undo=False)
+        if self._effective_settings(clip) != before:
+            self.mosh_edited.emit()
 
     def _apply_drop_first(self, *, record_undo: bool = True, emit_notify: bool = True) -> None:
         clip = self._project.clip_model.clip_at(self._current_row)

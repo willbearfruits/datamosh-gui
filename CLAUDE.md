@@ -58,7 +58,7 @@ Multiple clips concatenated at chunk level, each tagged with `clip_id` for indep
 
 **Widgets** (`gui/widgets/`):
 - `clip_panel.py`: QListView with custom delegate, drag-reorder, auto-starts normalization + thumbnail extraction on import
-- `preview_widget.py`: Inline video display with play/pause/step/scrub. Live re-mosh pipeline: setting change → 300ms debounce → MoshWorker → FrameExtractor → display. Toggle between "Selected" clip and "All Clips" combined preview
+- `preview_widget.py`: Inline video display with play/pause/step/scrub. Live re-mosh pipeline: setting change → 300ms debounce → MoshWorker → FrameExtractor → display. The Original view uses `OriginalExtractor` instead, with the same output-frame numbering. Toggle between "Selected" clip and "All Clips" combined preview
 - `timeline_widget.py`: Premiere-style NLE timeline using QPainter. Time-based coordinates (`pixels_per_second`), clip blocks with gradient fills, adaptive frame visualization (density waveform at low zoom, individual bars at high zoom). Zoom with scroll wheel, pan with middle-mouse (~51 KB, largest file)
 - `settings_panel.py`: Per-clip controls (keep_first, duplicate_count, duplicate_gap, drop_first_keyframe, keep/drop keys). 300ms debounce before pushing changes
 - `toolbar.py`: Open, Add Clip, Render, Help actions
